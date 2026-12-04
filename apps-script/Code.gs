@@ -5630,6 +5630,32 @@ function storeEmailSpiffModel_(sp, storeIds) {
   return out;
 }
 
+/* STORES WHOSE SALES DID NOT COME THROUGH (2026-12-03: River went out as its manager alone at $0,
+   with no warning, after GX Core's slice dropped River's sellers for one read). A store that failed
+   to load still arrives with its manager's row — the target is Crew's, so the row exists — which is
+   why counting people, as rosterCoverage_ does, cannot see it. The email asks the plainer question:
+   did anybody at this store sell anything? A live fortnight's store at $0 is a missing read, not a
+   quiet store. Also named: a store the roster staffs that has no table at all. Report only — the
+   email is not a gate; approval keeps its own checks (storeTotals_ against Dutchie's closing report).
+   A closed period is as paid and is never checked here. */
+function storeEmailMissingSales_(d, model) {
+  if (!d || d.source === 'imported') return [];
+  var out = [], has = Object.create(null);
+  model.forEach(function (s) {
+    has[s.id] = true;
+    var sold = s.mgrs.concat(s.buds).some(function (r) { return (Number(r.sales) || 0) > 0; });
+    s.no_sales = !sold;
+    if (!sold) out.push(s.id);
+  });
+  var staffed = d.roster_stores;
+  if (staffed && typeof staffed === 'object') {
+    Object.keys(staffed).sort().forEach(function (id) {
+      if (Number(staffed[id]) > 0 && !has[id]) out.push(id);
+    });
+  }
+  return out;
+}
+
 function storeEmailDates_(start, end) {
   var M = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   function part(iso) { var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso)); return m ? { y: m[1], m: M[+m[2] - 1], d: +m[3] } : null; }
@@ -5688,6 +5714,8 @@ function storeEmailHtml_(model, meta) {
     html += '<h3 style="margin:22px 0 4px;font-size:15px">' + esc(s.label) + '</h3>' +
       '<div style="margin:0 0 6px;font-size:12px;color:#666">Store payroll ' + m0(s.total) + ' · ' +
       '<a href="' + esc(CREW_URL + '#incentive/' + meta.pp_start + '/' + s.id) + '">open live page</a></div>' +
+      (s.no_sales ? '<p style="background:#fff3cd;padding:8px 12px;border-radius:6px;margin:6px 0">⚠️ ' +
+        esc(s.label) + '\'s sales did not come through for this report. The figures below are missing, not zero — do not send this table.</p>' : '') +
       '<table border="1" cellpadding="5" cellspacing="0" style="border-collapse:collapse;font-size:12px;border-color:#ccc">' +
       '<thead><tr><th align="left">Name</th><th>Target</th><th>Sales</th><th>% Goal</th><th>Discount</th>' +
       '<th>AOV</th><th>Team att.</th><th>SPIFF</th><th>Bonus</th><th>Payroll</th></tr></thead><tbody>';
@@ -5727,8 +5755,11 @@ function storeEmailBuild_(p) {
              : 'closed, not yet approved — figures may still change';
   var warnings = [];
   if (d.source !== 'imported') {
-    if (d.coverage && d.coverage.ok === false) {
-      warnings.push('Some stores may be missing from these figures — the roster shows staff there but no sales were found. Check before relying on them.');
+    var miss = storeEmailMissingSales_(d, model);
+    if (miss.length) {
+      warnings.push('Sales for ' + miss.map(function (id) { return names[id] || id; }).join(', ') +
+        ' did not come through for this report. Those figures are missing, not zero — do not send ' +
+        (miss.length > 1 ? 'those tables' : 'that table') + ' to a manager; check the live page or the next email.');
     }
     var st = (d.payPeriod && d.payPeriod.current) ? null : d.store_totals;
     if (st && st.state === 'mismatch') {

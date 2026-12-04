@@ -477,6 +477,11 @@ Built for Mike (2026-10-12). **It carries every person's name and pay in the bod
 - **SPIFF lists only people who sold, so a missing row prints `0 / goal`** (`storeEmailZeroProgs_`,
   Sky, 2026-10-30), but only when the program has a goal at that store, SPIFF measured the store, the
   person's join ran, and someone at the store landed on that program. Any other blank stays blank.
+- **A live store at $0 is a missing read, not a quiet store** (`storeEmailMissingSales_`, after
+  2026-12-03, when River went out as its manager alone at $0). It is named at the top and flagged
+  over its own table; a store the roster staffs with no table is named too. The manager's row still
+  arrives on a dropped store, so a people count cannot see it. Report only; a closed period is never
+  flagged.
 - **A failed build from the trigger mails a notice with NO figures.** Corporate and the admin get no
   table. The one MailApp call stays `sendMail_`.
 - Routes (deploy secret): `store_email` (preview; `send=yes`, `show=html`, `pp_start=`, `today=`),

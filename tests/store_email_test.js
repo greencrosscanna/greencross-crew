@@ -49,12 +49,12 @@ function varLine(name) {
 }
 
 const LIFT = ['storeEmailPeriod_', 'storeEmailAddress_', 'storeEmailList_', 'storeEmailRecipients_',
-  'storeEmailSetTo_', 'storeEmailProgs_', 'storeEmailZeroProgs_', 'storeEmailModel_', 'storeEmailDates_', 'storeEmailHtml_', 'storeEmailBuild_',
+  'storeEmailSetTo_', 'storeEmailProgs_', 'storeEmailZeroProgs_', 'storeEmailModel_', 'storeEmailDates_', 'storeEmailHtml_', 'storeEmailBuild_', 'storeEmailMissingSales_',
   'sendStoreEmail_', 'storeIncentiveEmail', 'computedPeriods_', 'incCalcBud_', 'incCalcMgr_',
   'incPayroll_', 'incHours_', 'incSpiff_', 'storeEmailSpiffHtml_', 'storeEmailSpiffInner_',
   'storeEmailSpiffRead_', 'storeEmailSpiffModel_', 'spiffProgressFromCore_', 'spiffPublishedAgeMin_'];
 const VARS = ['STORE_EMAIL_TO_PROP', 'LAST_STORE_EMAIL_PROP', 'STORE_EMAIL_AUTH_', 'ACCOUNT_DOMAIN',
-  'STORE_TZ', 'CREW_URL', 'SPIFF_PUBLISHED_STALE_MIN'];
+  'STORE_TZ', 'CREW_URL', 'SPIFF_PUBLISHED_STALE_MIN', 'GOALS_SOURCE_PRINTED'];
 
 const pad = (n) => String(n).padStart(2, '0');
 function fmtDate(date, tz, pat) {
@@ -236,9 +236,35 @@ console.log('\n4. Preview, send, failure\n');
   ok('a hand-run failure mails nothing; the caller sees the error', hand.mail.length === 0);
   const empty = world({ payload: { ok: true, source: 'live', thresholds: T, budtenders: [], managers: [], inputs: {}, payPeriod: { current: true } }, props: { STORE_EMAIL_TO: 'mike' } });
   ok('a period with no store rows is an error, never an empty email', empty.ctx.sendStoreEmail_({ send: 'yes' }).ok === false && empty.mail.length === 0);
-  const warn = world({ payload: Object.assign({}, LIVE, { coverage: { ok: false, missing: ['center'] } }), props: { STORE_EMAIL_TO: 'mike' } });
-  warn.ctx.sendStoreEmail_({ send: 'yes' });
-  ok('a missing store is said at the top of the email, not hidden', /may be missing/.test(warn.mail[0].htmlBody));
+  /* 2026-12-03: River's sellers dropped out of one read and the email printed its manager alone at
+     $0, with no warning. The manager's row still arrives (the target is Crew's), so a people count
+     cannot see it — the check is "did anyone at this store sell anything". */
+  const dropRiver = Object.assign({}, LIVE, {
+    budtenders: LIVE.budtenders.filter((b) => b.store_id !== 'river-rd'),
+    managers: LIVE.managers.map((m) => m.store_id === 'river-rd' ? Object.assign({}, m, { sales: 0, discount: 0, aov: 0 }) : m),
+    roster_stores: { bend: 3, 'river-rd': 3 } });
+  const warn = world({ payload: dropRiver, props: { STORE_EMAIL_TO: 'mike' } });
+  const rw = warn.ctx.sendStoreEmail_({ send: 'yes' });
+  const body = warn.mail[0].htmlBody;
+  ok('a store at $0 on a live period is named at the top of the email', /Sales for River did not come through/.test(body));
+  ok('…and flagged right above its own table', /River's sales did not come through[\s\S]*?<table[\s\S]*?Moe River/.test(body));
+  ok('…and carried in the run record', rw.facts.warnings.some((x) => /River/.test(x)));
+  ok('a store that sold is not flagged', !/Century's sales did not come through/.test(body) && !/Sales for[^<]*Century/.test(body));
+  const gone = world({ payload: Object.assign({}, LIVE, { roster_stores: { bend: 3, 'river-rd': 3, center: 4 } }), props: { STORE_EMAIL_TO: 'mike' } });
+  gone.ctx.sendStoreEmail_({ send: 'yes' });
+  ok('a staffed store with no table at all is named too', /Sales for Center did not come through/.test(gone.mail[0].htmlBody));
+  const clean = world({ payload: Object.assign({}, LIVE, { roster_stores: { bend: 3, 'river-rd': 3 } }), props: { STORE_EMAIL_TO: 'mike' } });
+  clean.ctx.sendStoreEmail_({ send: 'yes' });
+  ok('a complete read raises no missing-sales warning', !/did not come through/.test(clean.mail[0].htmlBody));
+  const noRoster = world({ payload: LIVE, props: { STORE_EMAIL_TO: 'mike' } });
+  noRoster.ctx.sendStoreEmail_({ send: 'yes' });
+  ok('no roster on the payload still runs the $0 check without inventing missing stores', !/did not come through/.test(noRoster.mail[0].htmlBody));
+  const closedZero = { ok: true, source: 'imported', pp_start: '2026-09-28', pp_end: '2026-10-11', thresholds: null, inputs: {},
+    managers: [{ pdf_name: 'Moe River', store_id: 'river-rd', sales: 0, bonus: 0, payroll: 0 }], budtenders: [],
+    roster_stores: { bend: 3 } };
+  const cz = world({ payload: closedZero, props: { STORE_EMAIL_TO: 'mike' } });
+  cz.ctx.sendStoreEmail_({ send: 'yes', pp_start: '2026-09-28' });
+  ok('a closed period is as paid and is never flagged', !/did not come through/.test(cz.mail[0].htmlBody));
 }
 
 console.log('\n5. getIncentive_ cannot be told to skip sign-in by a request\n');
