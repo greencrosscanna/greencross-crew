@@ -134,8 +134,11 @@ var DECISION_TAB     = 'crew_decisions';   // what a human already ruled on
 var PENDING_TAB      = 'crew_pending_hires';
 var PENDING_HEADERS  = ['name_key', 'full_name', 'home_store', 'role_title',
                         'dutchie_employee_id', 'first_seen', 'last_seen'];
+/* APPEND-ONLY. snooze_until (2026-12-07, Mike's request) is a Los Angeles day: a `snooze` decision
+   hides the item until that day and then lets it back in on its own. */
 var DECISION_HEADERS = ['decision_key', 'kind', 'employee_id', 'field', 'chose',
-                        'value', 'decided_by', 'decided_at', 'note'];
+                        'value', 'decided_by', 'decided_at', 'note', 'snooze_until'];
+var SNOOZE_MAX_DAYS = 365;
 
 /** Alias tab: names that have been merged away, so an import never re-splits a person. */
 var ALIAS_TAB     = 'crew_aliases';
@@ -3099,6 +3102,40 @@ function decisionKey_(kind, employeeId, field, proposed) {
   return [kind, employeeId, field, String(proposed || '').toLowerCase()].join('|');
 }
 
+var PERMIT_DECISION_KINDS_ = { permit_expiring: true, permit_expired: true };
+
+/* Does a recorded decision still hide this item? `today` is a Los Angeles day (YYYY-MM-DD).
+ *
+ *  • A SNOOZE hides it only while today is before snooze_until; on that day it is back.
+ *  • A PERMIT decision is about ONE expiry date. Its key ends in the constant 'renew', so before
+ *    2026-12-07 handling a person's expiring permit silenced every later renewal of theirs too.
+ *    A decision now counts only for the expiry it was made about: the recorded `value` when it is
+ *    a date, else (older rows, where accept stored 'renew') only when it was made inside this
+ *    expiry's warning window — no earlier than 90 days before it. A decision from before the
+ *    window cannot have been about this date.
+ *  • Anything else: decided is decided, as before. */
+function decisionHides_(d, kind, current, today) {
+  if (!d) return false;
+  /* Every date here goes through normDate_: Sheets turns a typed 2026-12-07 into a date cell,
+     which reads back as "Mon Dec 07 2026 …" and would compare wrongly as text. */
+  if (d.chose === 'snooze') {
+    var wake = normDate_(d.snooze_until);
+    return !!wake && today < wake;
+  }
+  if (PERMIT_DECISION_KINDS_[kind]) {
+    var exp = normDate_(current);
+    if (!exp) return true;
+    var said = normDate_(d.value);
+    if (said) return said === exp;
+    var day = normDate_(String(d.decided_at || '').slice(0, 10)) || normDate_(d.decided_at);
+    if (!day) return true;
+    var p = exp.split('-');
+    var open = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]) - 90)).toISOString().slice(0, 10);
+    return day >= open;
+  }
+  return true;
+}
+
 /* Whitespace-normalized comparison, matching what saveIdentity_ does on the way IN — it collapses
    runs of whitespace before writing, so "Michael  Kettler" and "Michael Kettler" are the same value
    and an item must not stay open over the difference. Deliberately CASE-SENSITIVE: "michael" vs
@@ -3138,11 +3175,12 @@ function reviewItems_(joined) {
 
   var decided = Object.create(null);
   readTab_(DECISION_TAB, DECISION_HEADERS).forEach(function (d) { decided[d.decision_key] = d; });
+  var today = Utilities.formatDate(new Date(), STORE_TZ, 'yyyy-MM-dd');
 
   var items = [];
   function add(kind, row, field, current, proposed, source, detail, severity) {
     var key = decisionKey_(kind, row.employee_id, field, proposed);
-    if (decided[key]) return;
+    if (decisionHides_(decided[key], kind, current, today)) return;
     items.push({
       id: key, kind: kind, employee_id: row.employee_id, name: row.name,
       field: field, current_value: String(current == null ? '' : current),
@@ -3252,7 +3290,7 @@ function reviewItems_(joined) {
     if (!key) return;
     if (byId[key]) return;          // added since the scan ran — the item has answered itself
     var id = decisionKey_('new_hire', key, 'identity', h.full_name);
-    if (decided[id]) return;
+    if (decisionHides_(decided[id], 'new_hire', '', today)) return;
     items.push({
       id: id, kind: 'new_hire', employee_id: key, name: h.full_name,
       field: 'identity', current_value: '', proposed_value: h.full_name,
@@ -3287,7 +3325,7 @@ function reviewItems_(joined) {
     var live = byId[rep.employee_id] || null;
     var row  = live || { employee_id: rep.employee_id, name: rep.name, retired: false };
     var key  = decisionKey_(rep.kind, rep.employee_id, rep.field, rep.proposed_value);
-    if (decided[key]) return;
+    if (decisionHides_(decided[key], rep.kind, rep.current_value, today)) return;
     for (var q = 0; q < items.length; q++) if (items[q].id === key) return;   // METRC raised it already
     var current = liveValueFor_(live, rep.field);
     if (reportedItemSatisfied_(current, rep.proposed_value)) return;
@@ -3609,8 +3647,25 @@ function resolveReview_(p) {
   var id = String(p.id || '').trim();
   var choice = String(p.choice || '').trim();
   if (!id) return { ok: false, error: 'id required' };
-  if (['accept', 'keep', 'dismiss'].indexOf(choice) < 0) {
-    return { ok: false, error: 'choice must be accept, keep or dismiss' };
+  if (['accept', 'keep', 'dismiss', 'snooze'].indexOf(choice) < 0) {
+    return { ok: false, error: 'choice must be accept, keep, dismiss or snooze' };
+  }
+  /* A snooze hides the item until a Los Angeles day, then it comes back by itself. Checked
+     before anything is read or written: a day that is not a real date, today or earlier, or more
+     than SNOOZE_MAX_DAYS out is refused. */
+  var until = '';
+  if (choice === 'snooze') {
+    var raw = String(p.until || '').trim();
+    until = /^\d{4}-\d{2}-\d{2}$/.test(raw) ? normDate_(raw) : '';
+    var chk = until ? new Date(until + 'T12:00:00Z') : null;
+    if (!until || !chk || isNaN(chk.getTime()) || chk.toISOString().slice(0, 10) !== until) {
+      return { ok: false, error: 'snooze needs a date to wake up on (YYYY-MM-DD)' };
+    }
+    var todayS = Utilities.formatDate(new Date(), STORE_TZ, 'yyyy-MM-dd');
+    if (until <= todayS) return { ok: false, error: 'pick a day after today to snooze until' };
+    var tp = todayS.split('-');
+    var maxDay = new Date(Date.UTC(Number(tp[0]), Number(tp[1]) - 1, Number(tp[2]) + SNOOZE_MAX_DAYS)).toISOString().slice(0, 10);
+    if (until > maxDay) return { ok: false, error: 'a snooze can be at most ' + SNOOZE_MAX_DAYS + ' days' };
   }
   var items = reviewItems_();
   var item = null;
@@ -3714,13 +3769,25 @@ function resolveReview_(p) {
     }
   }
 
-  sheetOf_(DECISION_TAB, DECISION_HEADERS).appendRow([
+  if (choice === 'snooze') applied = 'snoozed until ' + until;
+
+  var dsh = sheetOf_(DECISION_TAB, DECISION_HEADERS);
+  /* The tab predates snooze_until; label the appended column the first time it is used. */
+  var hcol = DECISION_HEADERS.length;
+  if (until && String(dsh.getRange(1, hcol).getValue() || '') !== 'snooze_until') {
+    dsh.getRange(1, hcol).setValue('snooze_until').setFontWeight('bold');
+  }
+  dsh.appendRow([
     id, item.kind, item.employee_id, item.field, choice,
-    choice === 'accept' ? item.proposed_value : item.current_value,
-    auth.user, new Date().toISOString(), applied
+    /* A permit decision records the EXPIRY it was about, whatever the choice, so it stops
+       counting once the permit is renewed (decisionHides_). */
+    (choice === 'accept' && !PERMIT_DECISION_KINDS_[item.kind]) ? item.proposed_value : item.current_value,
+    auth.user, new Date().toISOString(), applied, until
   ]);
   bustRosterCache_();
-  return { ok: true, id: id, choice: choice, applied: applied };
+  var out = { ok: true, id: id, choice: choice, applied: applied };
+  if (until) out.until = until;
+  return out;
 }
 
 /** Imports post what the engine cannot see (HR sheet / METRC disagreements) into the queue. */

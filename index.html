@@ -403,6 +403,10 @@
     .crew-pq-chip.is-proposed { color: var(--gx-green); border-color: var(--gx-green-dim); }
     .crew-pq-arrow { color: var(--gx-text-mute); }
     .crew-pq-acts { display: flex; align-items: center; gap: 8px; margin: 12px 0 0; }
+    /* Snooze — a select styled as one more button in the row, swapping to a date input on
+       "Pick a date…". color-scheme keeps the native date picker dark. */
+    .crew-snooze { display: inline-flex; }
+    .crew-snooze-sel, .crew-snooze-day { color-scheme: dark; cursor: pointer; }
 
     /* One card per field. A missing value borders gold and says what is missing in its own
        note — red is reserved for damage, and an unfilled shirt size is not damage. */
@@ -1218,6 +1222,6 @@ tr:hover .crew-inc-payedit, .crew-inc-payedit:focus-visible { opacity: 1; }
       gxcore: 'https://script.google.com/macros/s/AKfycbx9mjeCBbDpxNYaqBv2hyZaO1hpbGG6PZM9AebFdwl0UwkdtRCGSWrH-8ohEtdF1K_6/exec'
     });
   </script>
-  <script src="crew.js?v=1.440"></script>
+  <script src="crew.js?v=1.441"></script>
 </body>
 </html>
