@@ -51,6 +51,12 @@ function buildEngine(opts) {
     grab('reviewPayload_') + '\n' +
     grab('reviewItems_') + '\n' +
     grab('decisionKey_') + '\n' +
+    grab('decisionHides_') + '\n' +
+    grab('normDate_') + '\n' +
+    grab('pad2_') + '\n' +
+    'var PERMIT_DECISION_KINDS_ = { permit_expiring: true, permit_expired: true };\n' +
+    'var STORE_TZ = "America/Los_Angeles";\n' +
+    'var Utilities = { formatDate: function () { return "2026-12-07"; } };\n' +
     grab('normSpace_') + '\n' +
     grab('liveValueFor_') + '\n' +
     grab('reportedItemSatisfied_') + '\n' +

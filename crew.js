@@ -969,17 +969,19 @@
 
   /* Records one of the three honest answers. All of them are written: "I looked and it is fine"
      has to silence an item as firmly as a correction does, or the queue never empties. */
-  async function resolveItem(it, choice, node, btns) {
+  async function resolveItem(it, choice, node, btns, until) {
     btns.forEach(function (b) { b.disabled = true; });
     try {
-      var r = await Engine.jsonp('review_resolve',
-        { token: token(), id: it.id, choice: choice }, { timeoutMs: 45000, retries: 2 });
+      var q = { token: token(), id: it.id, choice: choice };
+      if (choice === 'snooze') q.until = until;
+      var r = await Engine.jsonp('review_resolve', q, { timeoutMs: 45000, retries: 2 });
       if (!r || !r.ok) throw new Error((r && r.error) || 'Failed');
       state.dismissed[it.id] = true;
       state.reviewCounts[it.severity] = Math.max(0, (state.reviewCounts[it.severity] || 1) - 1);
       if (node && node.parentNode) node.parentNode.removeChild(node);
       toast(choice === 'accept' ? ('✓ ' + (r.applied || ctaFor(it.kind)))
             : choice === 'keep' ? '✓ Kept the current value'
+            : choice === 'snooze' ? ('✓ Snoozed until ' + (r.until || until) + ' — it comes back on its own')
             : '✓ Recorded as not a problem');
       /* Accepting a name, a role or a merge CHANGES the roster, so the rows in hand are stale.
          Refetch quietly rather than patching a guess into them. */
@@ -993,6 +995,38 @@
       btns.forEach(function (b) { b.disabled = false; });
       toast((e && e.message) || 'Failed', true);
     }
+  }
+
+  /* Snooze (Mike's request, 2026-12-07): hide a note until a day, then it comes back by itself —
+     "this permit has 90 days, remind me in 30." A preset list plus "Pick a date…", which swaps in
+     a date input. The engine refuses today-or-earlier and anything over a year; min/max here say
+     the same up front. Pushed onto `btns` so it is disabled with the others while a choice saves. */
+  function snoozeDay(n) {
+    var t = laToday();
+    if (!t) return '';
+    var p = t.split('-');
+    return new Date(Date.UTC(+p[0], +p[1] - 1, +p[2] + n)).toISOString().slice(0, 10);
+  }
+  function snoozeControl(it, node, btns) {
+    var wrap = el('span', 'crew-snooze');
+    var sel = el('select', 'crew-btn crew-snooze-sel');
+    sel.setAttribute('aria-label', 'Snooze this note');
+    [['', 'Snooze…'], ['7', '1 week'], ['30', '30 days'], ['60', '60 days'], ['pick', 'Pick a date…']]
+      .forEach(function (o) { var op = el('option', null, esc(o[1])); op.value = o[0]; sel.appendChild(op); });
+    var day = el('input', 'crew-btn crew-snooze-day');
+    day.type = 'date'; day.style.display = 'none';
+    day.setAttribute('aria-label', 'Snooze until');
+    day.min = snoozeDay(1); day.max = snoozeDay(365);
+    sel.addEventListener('change', function () {
+      if (sel.value === 'pick') { sel.style.display = 'none'; day.style.display = ''; day.focus(); return; }
+      if (sel.value) resolveItem(it, 'snooze', node, btns, snoozeDay(Number(sel.value)));
+    });
+    day.addEventListener('change', function () {
+      if (day.value) resolveItem(it, 'snooze', node, btns, day.value);
+    });
+    btns.push(sel, day);
+    wrap.appendChild(sel); wrap.appendChild(day);
+    return wrap;
   }
 
   /* ── Employee of the Month ─────────────────────────────────────────────────────────────────────
@@ -1726,6 +1760,7 @@
       });
       no.addEventListener('click', function () { resolveItem(it, 'dismiss', box, btns); });
       acts.appendChild(go); acts.appendChild(no);
+      acts.appendChild(snoozeControl(it, box, btns));
     } else {
       acts.appendChild(el('span', 'crew-hint', 'read-only'));
     }
@@ -2123,6 +2158,7 @@
          keep says the value we hold is right, dismiss says the question was never a problem. */
       no.addEventListener('click', function () { resolveItem(it, 'keep', box, btns); });
       acts.appendChild(go); acts.appendChild(no);
+      acts.appendChild(snoozeControl(it, box, btns));
       box.appendChild(acts);
     }
     return box;

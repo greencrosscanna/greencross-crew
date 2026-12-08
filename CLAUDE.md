@@ -63,6 +63,15 @@ one person's record, or the **overview** (stat tiles, open-questions queue, Empl
   human accepts. Do not bring back the inputs. `saveRosterAttrs_` still accepts `permit_number` /
   `permit_expires` from any edit-grade request, but no screen sends them. Pinned by
   `tests/permit_pull_test.js`.
+- **A note can be snoozed** (Mike, 2026-12-07): `review_resolve` with `choice=snooze&until=<day>`
+  hides it until that Los Angeles day, then it comes back by itself. Refused for today or earlier
+  and over `SNOOZE_MAX_DAYS`. The day is in the appended `snooze_until` column of `crew_decisions`.
+  `decisionHides_` is the one rule for whether a decision still hides an item — do not test
+  `decided[key]` for truthiness again.
+- **A permit decision is about ONE expiry date.** Its key ends in the constant `renew`, so it used to
+  silence every later renewal. It now counts only while `value` equals the current expiry (or, for
+  older rows that stored `renew`, only if made within 90 days before it). Pinned by
+  `tests/note_snooze_test.js`.
 - **Retiring records the last day worked** (`retired_on`, Crew's attribute, not Core's). `roster_retire`
   refuses without it, refuses a future day or one before `hire_date`, and un-retiring clears it.
   **METRC has no leaving date** — its `EndDate` is the permit's expiry, and retired staff are not in
