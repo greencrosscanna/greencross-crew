@@ -5203,11 +5203,21 @@ function digestHtml_(d) {
   var open = d.questions.length, expiring = d.expiring.length, fresh = d.fresh.length;
   var day = d.day || null;
 
-  /* ── header bar + hero ── */
-  var h = '<style>@media only screen and (max-width:480px){' +
+  /* ── header bar + hero ──
+     A WHOLE DOCUMENT, with the recap's <head>. "light only" is what stops a dark-mode mail app
+     (Apple Mail, Sky, 2026-12-07) repainting it: without it the black hero came out light gray
+     with dark text, the white panels dark, and "CROSS" vanished from the logo. */
+  var h = '<!DOCTYPE html><html lang="en"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<meta name="color-scheme" content="light only">' +
+    '<meta name="supported-color-schemes" content="light only">' +
+    '<title>GX Crew recap</title>' +
+    '<style>:root{color-scheme:light only;supported-color-schemes:light only;}' +
+    '@media only screen and (max-width:480px){' +
     '.px{padding-left:18px !important;padding-right:18px !important;}' +
     '.kpi{display:inline-block !important;width:50% !important;box-sizing:border-box;}' +
-    '.h1{font-size:40px !important;}}</style>' +
+    '.h1{font-size:40px !important;}}</style></head>' +
+    '<body style="margin:0; padding:0; background:' + GRAY + ';">' +
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="' + GRAY +
     '" style="background:' + GRAY + ';"><tr><td align="center" style="padding:0;">' +
     '<table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" style="width:100%; ' +
@@ -5328,7 +5338,7 @@ function digestHtml_(d) {
     '; padding-top:14px;">GX Crew &middot; Sent Monday mornings<br>' +
     'Nothing in this email has been applied &mdash; every decision is recorded in the app<br>' +
     'Confidential: Green Cross admin team only</div>');
-  h += '</table></td></tr></table>';
+  h += '</table></td></tr></table></body></html>';
   return h;
 }
 
