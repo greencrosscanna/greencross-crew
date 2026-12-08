@@ -5109,6 +5109,7 @@ function digestData_() {
      month to look. */
   var eomFacts = isFirstMondayOfMonth_(today) ? digestEom_(byId, today) : null;
   return {
+    day: digestDayLabel_(today),
     active: live.length,
     questions: items,
     expiring: expiring,
@@ -5125,153 +5126,209 @@ function digestData_() {
   };
 }
 
-/* Hex literals, not --gx-* tokens, and this is the one place that is correct: an email client has
-   no stylesheet to read them from. Tables and inline styles for the same reason — Outlook still
-   does not do flexbox. The values are the theme's, copied deliberately. */
+/* THE DAY, IN WORDS, NEVER AS AN ISO DATE — the email must carry no YYYY-MM-DD (identity_test).
+   Takes the local-midnight Date todayInStoreTz_() builds, so the getters already read the store's
+   calendar day. */
+function digestDayLabel_(dt) {
+  var DAYS = ['SUNDAY', 'MONDAY', 'TUESDAY', 'WEDNESDAY', 'THURSDAY', 'FRIDAY', 'SATURDAY'];
+  var MON = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC'];
+  if (!dt || typeof dt.getDay !== 'function' || isNaN(dt.getTime())) return null;
+  var md = MON[dt.getMonth()] + ' ' + dt.getDate();
+  return { short: DAYS[dt.getDay()].slice(0, 3) + ' ' + md, long: DAYS[dt.getDay()] + ', ' + md };
+}
+
+/* THE DAILY SALES RECAP'S LOOK (Sky, 2026-12-07: "this email should match our other emails").
+   The recap is the reference for every Green Cross report email: black header and hero, Gotham
+   headings in capitals, square black-bordered tiles, ruled lists, gray asks block, black footer.
+   Its markup is copied from a real recap, not reinvented — if the recap changes, re-copy.
+
+   Hex literals, not --gx-* tokens: an email client has no stylesheet to read them from. Tables and
+   inline styles for the same reason — Outlook still does not do flexbox. RED is the one color the
+   recap does not use; it marks only what is urgent (a high-severity question, a broken backup). */
 function digestHtml_(d) {
-  var GOLD = '#d4a847', RED = '#ef4444', GREEN = '#4ade80';
-  var TXT = '#e6ece9', DIM = '#8a958f', MUTE = '#5e6864';
-  var BG = '#0a0e0d', CARD = '#121715', LINE = '#232a27';
+  var INK = '#090d11', GREEN = '#95c93d', DKGREEN = '#3f6a12', GRAY = '#e8e8e8';
+  var WHITE = '#ffffff', RED = '#b3261e';
+  var HEAD = 'font-family:Gotham, \'Arial Black\', Arial, sans-serif; font-weight:900;';
+  var BODY = 'font-family:\'Work Sans\', Helvetica, Arial, sans-serif;';
+  var LOGO = 'https://raw.githubusercontent.com/greencrosscanna/greencross-sales/main/' +
+             'GreenCross_Logo_Secondary_Simple_Green.png';
   var esc = function (x) { return String(x == null ? '' : x).replace(/[&<>]/g, function (c) {
     return { '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]; }); };
+  var plural = function (n, one, many) { return n + ' ' + (n === 1 ? one : (many || one + 's')); };
+  var TBL = '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"';
 
-  function tile(n, label, color) {
-    /* min-height so a label that wraps ("permits inside 90 days") does not leave one tile taller
-       than the other three. Outlook ignores it and falls back to ragged, which is survivable. */
-    return '<td style="padding:0 6px 0 0;width:25%" valign="top">' +
-      '<div style="background:' + CARD + ';border:1px solid ' + LINE + ';border-radius:10px;' +
-      'padding:14px 16px;min-height:62px">' +
-      '<div style="font:700 23px/1.1 Helvetica,Arial,sans-serif;color:' + color + '">' + n + '</div>' +
-      '<div style="font:400 11px/1.4 Helvetica,Arial,sans-serif;color:' + MUTE + ';padding-top:4px">' +
-      esc(label) + '</div></div></td>';
+  function logo(w, h) {
+    return '<img src="' + LOGO + '" width="' + w + '" height="' + h + '" alt="GREEN CROSS" ' +
+      'style="display:block; border:0; outline:none; text-decoration:none; width:' + w + 'px; height:' +
+      h + 'px; color:' + GREEN + '; ' + HEAD + ' font-size:' + (h - 4) + 'px;">';
   }
-  function section(title, note) {
-    return '<div style="font:700 11px/1.4 Helvetica,Arial,sans-serif;letter-spacing:1.4px;' +
-      'text-transform:uppercase;color:' + DIM + ';padding:26px 0 10px">' + esc(title) +
-      (note ? '<span style="font-weight:400;letter-spacing:0;text-transform:none;color:' + MUTE +
-              ';padding-left:10px">' + esc(note) + '</span>' : '') + '</div>';
+  function rule() {
+    return '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td width="32" ' +
+      'height="3" bgcolor="' + INK + '" style="background:' + INK + '; width:32px; height:3px; ' +
+      'font-size:0; line-height:0;">&nbsp;</td></tr></table>';
   }
-  function card(edge, kicker, kickerColor, name, detail) {
-    return '<div style="background:' + CARD + ';border:1px solid ' + LINE + ';border-left:3px solid ' +
-      edge + ';border-radius:9px;padding:12px 14px;margin:0 0 8px">' +
-      '<div style="font:700 9.5px/1.4 Helvetica,Arial,sans-serif;letter-spacing:.9px;' +
-      'text-transform:uppercase;color:' + kickerColor + '">' + esc(kicker) + '</div>' +
-      '<div style="font:600 14px/1.4 Helvetica,Arial,sans-serif;color:' + TXT + ';padding:2px 0 4px">' +
-      esc(name) + '</div>' +
-      '<div style="font:400 12.5px/1.5 Helvetica,Arial,sans-serif;color:' + DIM + '">' +
-      esc(detail) + '</div></div>';
+  function panel(bg, pad, inner) {
+    return '<tr><td class="px" bgcolor="' + bg + '" style="background:' + bg + '; padding:' + pad + ';">' +
+      inner + '</td></tr>';
+  }
+  function tile(n, label, note, color, left) {
+    return '<td class="kpi" width="50%" valign="top" style="padding:' + (left ? '0 4px 8px 0' : '0 0 8px 4px') +
+      ';">' + TBL + '><tr><td style="border:2px solid ' + INK + '; padding:14px 10px;">' +
+      '<div style="' + HEAD + ' font-size:10px; letter-spacing:1.2px;">' + esc(label) + '</div>' +
+      '<div style="' + HEAD + ' font-size:24px; line-height:1.1; padding:6px 0 4px; color:' + color + ';">' +
+      n + '</div><div style="font-size:12px; font-weight:500;">' + esc(note) + '</div></td></tr></table></td>';
+  }
+  function heading(title, note) {
+    return rule() +
+      '<div style="' + HEAD + ' font-size:22px; line-height:0.95; padding-top:16px;">' + esc(title) + '</div>' +
+      (note ? '<div style="font-size:13px; padding:4px 0 14px;">' + esc(note) + '</div>'
+            : '<div style="height:14px; font-size:0; line-height:0;">&nbsp;</div>');
+  }
+  /* One row of a ruled list: a small capitals kicker, the PERSON in bold, then what is wrong.
+     Four arguments, each a different slot. The old card() once took four of its five, slid the
+     name into the color slot and printed a list of cards that named nobody — identity_test renders
+     this and checks every name and every color, so keep the slots distinct. */
+  function row(kicker, kickerColor, name, detail, first) {
+    return '<tr><td valign="top" style="padding:12px 0;' + (first ? '' : ' border-top:1px solid ' + GRAY + ';') +
+      '"><div style="' + HEAD + ' font-size:10px; letter-spacing:1.2px; text-transform:uppercase; color:' + kickerColor + ';">' +
+      esc(kicker) + '</div>' +
+      '<div style="font-size:15px; font-weight:700; line-height:1.4; padding-top:4px;">' + esc(name) + '</div>' +
+      '<div style="font-size:14px; font-weight:500; line-height:1.45;">' + esc(detail) + '</div></td></tr>';
+  }
+  function list(rows) {
+    return TBL + ' style="border-top:2px solid ' + INK + '; border-bottom:2px solid ' + INK + ';">' +
+      rows.join('') + '</table>';
   }
 
-  var open = d.questions.length;
-  var h = '<div style="background:' + BG + ';padding:26px 30px;font-family:Helvetica,Arial,sans-serif">' +
-    '<div style="max-width:640px">' +
-    '<div style="font:700 23px/1.2 Helvetica,Arial,sans-serif;color:' + TXT + ';letter-spacing:-.3px">' +
-    'Everything that needs a person</div>' +
-    '<div style="font:400 13px/1.5 Helvetica,Arial,sans-serif;color:' + MUTE + ';padding:6px 0 22px">' +
-    open + ' open question' + (open === 1 ? '' : 's') + ' &middot; ' +
-    d.expiring.length + ' permit' + (d.expiring.length === 1 ? '' : 's') + ' inside 90 days &middot; ' +
-    d.gaps + ' record' + (d.gaps === 1 ? '' : 's') + ' with a gap</div>' +
-    '<table role="presentation" cellpadding="0" cellspacing="0" style="width:100%;border-collapse:separate"><tr>' +
-    tile(d.active, 'active people', TXT) +
-    tile(open, 'open questions', open ? GOLD : GREEN) +
-    tile(d.expiring.length, 'permits inside 90 days', d.expiring.length ? RED : GREEN) +
-    tile(d.gaps, 'records with a gap', d.gaps ? GOLD : GREEN) +
-    '</tr></table>';
+  var open = d.questions.length, expiring = d.expiring.length, fresh = d.fresh.length;
+  var day = d.day || null;
 
-  /* THE PAYROLL BACKUP, and only when it is broken. A weekly copy that fails in front of nobody is
+  /* ── header bar + hero ── */
+  var h = '<style>@media only screen and (max-width:480px){' +
+    '.px{padding-left:18px !important;padding-right:18px !important;}' +
+    '.kpi{display:inline-block !important;width:50% !important;box-sizing:border-box;}' +
+    '.h1{font-size:40px !important;}}</style>' +
+    '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="' + GRAY +
+    '" style="background:' + GRAY + ';"><tr><td align="center" style="padding:0;">' +
+    '<table role="presentation" width="640" cellpadding="0" cellspacing="0" border="0" style="width:100%; ' +
+    'max-width:640px; ' + BODY + ' color:' + INK + ';">';
+
+  h += panel(INK, '22px 24px', TBL + '><tr>' +
+    '<td align="left" valign="middle" width="40%">' + logo(164, 20) + '</td>' +
+    '<td align="right" valign="middle" style="white-space:nowrap;">' +
+    '<div style="' + BODY + ' font-size:11px; font-weight:600; letter-spacing:1.6px; text-transform:uppercase; ' +
+    'color:' + WHITE + ';">GX Crew recap</div>' +
+    (day ? '<div style="' + HEAD + ' font-size:13px; letter-spacing:1px; color:' + WHITE + '; padding-top:4px;">' +
+           day.short + '</div>' : '') +
+    '</td></tr></table>');
+
+  var line1 = open ? plural(open, 'open question') + '.' : 'All clear.';
+  var line2 = expiring ? plural(expiring, 'permit') + ' expiring.' : '';
+  var summary = plural(d.active, 'active person', 'active people') + ' on the roster. ' +
+    (d.gaps ? plural(d.gaps, 'record') + (d.gaps === 1 ? ' is' : ' are') + ' missing something'
+            : 'Every record is complete') +
+    (fresh ? ', and ' + plural(fresh, 'new person', 'new people') + ' still ' +
+             (fresh === 1 ? 'needs' : 'need') + ' setting up.' : '.');
+  h += panel(INK, '40px 24px 36px',
+    '<div style="' + HEAD + ' font-size:12px; letter-spacing:1.8px; color:' + GREEN + ';">' +
+      (day ? day.long + ' &middot; ' : '') + 'EVERYTHING THAT NEEDS A PERSON</div>' +
+    '<div class="h1" style="' + HEAD + ' font-size:52px; line-height:0.95; color:' + WHITE +
+      '; padding-top:16px; text-transform:uppercase;">' + esc(line1) + (line2 ? '<br>' + esc(line2) : '') + '</div>' +
+    '<div style="font-size:17px; font-weight:600; line-height:1.4; color:' + WHITE + '; padding-top:16px;">' +
+      esc(summary) + '</div>');
+
+  /* ── the four numbers ── */
+  h += panel(WHITE, '24px 24px 8px', TBL + '><tr>' +
+    tile(d.active, 'ACTIVE PEOPLE', 'on the roster', INK, true) +
+    tile(open, 'OPEN QUESTIONS', open ? 'nothing applied yet' : 'every source agrees', open ? INK : DKGREEN, false) +
+    '</tr><tr>' +
+    tile(expiring, 'PERMITS INSIDE 90 DAYS', expiring ? 'renew before they lapse' : 'none due', expiring ? RED : DKGREEN, true) +
+    tile(d.gaps, 'RECORDS WITH A GAP', d.gaps ? 'missing a field' : 'all complete', d.gaps ? INK : DKGREEN, false) +
+    '</tr></table>');
+
+  /* ── asks: the payroll backup and the Employee of the Month ──
+     THE PAYROLL BACKUP, and only when it is broken. A weekly copy that fails in front of nobody is
      indistinguishable from one that works until the day somebody needs it — this is the one place
-     that failure reliably reaches a person. Above everything else, because it is the one item here
-     that gets worse silently. */
-  if (d.backup && !d.backup.ok) {
-    h += '<div style="margin:18px 0 0">' +
-      card(RED, 'Payroll backup', RED, 'The payroll record is not being backed up', d.backup.reason) +
-      '</div>';
-  }
+     that failure reliably reaches a person. First, because it is the one item here that gets worse
+     silently.
 
-  /* EoM sits ABOVE the questions, not below, and only on the one Monday it fires. It is a
-     once-a-month ask with a deadline attached; under a long questions list it is the line
-     somebody scrolls past, and then the month has no Employee of the Month. */
+     EoM sits ABOVE the questions, not below, and only on the one Monday it fires. It is a
+     once-a-month ask with a deadline attached; under a long questions list it is the line somebody
+     scrolls past, and then the month has no Employee of the Month. Only ever the ASK — a settled
+     pick never reaches here (digestData_ drops it). */
+  var asks = [];
+  if (d.backup && !d.backup.ok) {
+    asks.push(row('Payroll backup', RED, 'The payroll record is not being backed up', d.backup.reason, !asks.length));
+  }
   if (d.eom) {
-    /* Only ever the ASK. A settled pick never reaches here — digestData_ drops it — so there is no
-       "already chosen" branch to keep in step with the subject line. */
     var eomLine;
     if (d.eom.state === 'held') {
-      /* NAMED, never "last month". A holder from July is not last month's in September, and this
-         line claimed otherwise every time it was not — including for a holder picked THIS month,
-         where it described the current pick as the old one under a reminder to make it again. */
-      eomLine = esc(d.eom.holder) + ' has held it since ' +
-                (d.eom.since_month ? esc(d.eom.since_month) : 'an earlier month') + '.';
+      /* NAMED, never "last month". A holder from July is not last month's in September. */
+      eomLine = d.eom.holder + ' has held it since ' + (d.eom.since_month || 'an earlier month') + '.';
     } else {
       eomLine = d.eom.state === 'unknown'
         ? 'Could not read the current holder just now.'
         : 'Nobody holds it at the moment.';
     }
-    h += '<div style="background:' + CARD + ';border:1px solid ' + LINE + ';border-left:3px solid ' +
-      GOLD + ';border-radius:9px;padding:14px 16px;margin:18px 0 0">' +
-      '<div style="font:700 9.5px/1.4 Helvetica,Arial,sans-serif;letter-spacing:.9px;' +
-      'text-transform:uppercase;color:' + GOLD + '">First Monday</div>' +
-      '<div style="font:600 14px/1.4 Helvetica,Arial,sans-serif;color:' + TXT + ';padding:2px 0 4px">' +
-      'Pick ' + esc(d.eom.month) + '&rsquo;s Employee of the Month</div>' +
-      '<div style="font:400 12.5px/1.5 Helvetica,Arial,sans-serif;color:' + DIM + '">' +
-      eomLine + '</div></div>';
+    asks.push(row('First Monday', DKGREEN, 'Pick ' + d.eom.month + '’s Employee of the Month',
+                  eomLine, !asks.length));
+  }
+  if (asks.length) {
+    h += panel(GRAY, '32px 24px', heading('THIS WEEK', 'Do these first') + list(asks));
   }
 
-  if (d.fresh.length) {
-    h += section('New here', 'arrived, profile not finished');
-    d.fresh.forEach(function (r) {
-      var missing = SETUP_FLAGS.filter(function (f) { return (r.flags || []).indexOf(f) >= 0; })
-                               .map(function (f) { return FLAG_LABEL_[f] || f; });
-      /* FIVE arguments. The first cut passed four, so the person's NAME slid into the
-         kickerColor slot — every card rendered its kicker in an invalid color (black on black)
-         and printed "Still needs wage." where the name belonged. Six cards, not one of them
-         naming the person they were about. */
-      h += card(GREEN,
-                (r.store ? (d.stores[r.store] || r.store) : 'no store') + ' \u00b7 ' +
-                  (r.role_is_default ? 'no role' : r.role),
-                MUTE,
-                displayNameOf_(r) || r.employee_id,
-                'Still needs ' + missing.join(', ') + '.');
-    });
-  }
-
-  h += section('Open questions', 'nothing here has been applied');
+  /* ── open questions ── */
+  var q;
   if (!open) {
-    h += '<div style="background:' + CARD + ';border:1px solid ' + LINE + ';border-radius:10px;' +
-         'padding:22px;text-align:center;font:400 13.5px Helvetica,Arial,sans-serif;color:' + GREEN + '">' +
-         '&#10003; Every source agrees. Nothing to review.</div>';
+    q = '<div style="border-top:2px solid ' + INK + '; border-bottom:2px solid ' + INK + '; padding:16px 0; ' +
+        'font-size:15px; font-weight:700; color:' + DKGREEN + ';">&#10003; Every source agrees. Nothing to review.</div>';
   } else {
-    d.questions.forEach(function (it) {
-      var edge = it.severity === 'high' ? RED : it.severity === 'warn' ? GOLD : LINE;
-      var row = d.byId[String(it.employee_id)];
-      h += card(edge, KIND_LABEL_[it.kind] || it.kind, edge,
-                (row && displayNameOf_(row)) || it.name, it.detail);
-    });
+    q = list(d.questions.map(function (it, i) {
+      var r = d.byId[String(it.employee_id)];
+      return row(KIND_LABEL_[it.kind] || it.kind, it.severity === 'high' ? RED : INK,
+                 (r && displayNameOf_(r)) || it.name, it.detail, i === 0);
+    }));
+  }
+  h += panel(WHITE, '24px 24px 28px', heading('OPEN QUESTIONS', 'Nothing here has been applied') + q);
+
+  /* ── new here ── */
+  if (fresh) {
+    h += panel(WHITE, '8px 24px 28px', heading('NEW HERE', 'Arrived, profile not finished') +
+      list(d.fresh.map(function (r, i) {
+        var missing = SETUP_FLAGS.filter(function (f) { return (r.flags || []).indexOf(f) >= 0; })
+                                 .map(function (f) { return FLAG_LABEL_[f] || f; });
+        return row((r.store ? (d.stores[r.store] || r.store) : 'no store') + ' · ' +
+                     (r.role_is_default ? 'no role' : r.role),
+                   INK, displayNameOf_(r) || r.employee_id, 'Still needs ' + missing.join(', ') + '.', i === 0);
+      })));
   }
 
-  /* Celebrations LAST, below the questions, and that ordering is the compromise this section had
-     to make. The digest's title is "Everything that needs a person" and its first note says EoM
-     was left out because mixing a nice-to-look-at with a to-do teaches people to skim. A birthday
-     on Thursday genuinely is a thing that needs a person — somebody has to say it — but it is not
-     a record that needs fixing, so it goes after the queue rather than into it. */
+  /* Celebrations LAST, below the questions. A birthday on Thursday genuinely needs a person —
+     somebody has to say it — but it is not a record that needs fixing, so it goes after the queue
+     rather than into it. */
   if (d.celebrations.length) {
-    h += section('This week', 'birthdays and work anniversaries');
-    d.celebrations.forEach(function (c) {
-      var what = c.type === 'birthday'
-        ? 'Birthday'
-        : c.years + ' year' + (c.years === 1 ? '' : 's') + ' with the company';
-      h += card(GREEN, c.when + ' · ' + (c.store ? (d.stores[c.store] || c.store) : 'no store'),
-                MUTE, c.name, what);
-    });
+    h += panel(WHITE, '8px 24px 28px', heading('BIRTHDAYS AND ANNIVERSARIES', 'This week') +
+      list(d.celebrations.map(function (c, i) {
+        var what = c.type === 'birthday'
+          ? 'Birthday'
+          : c.years + ' year' + (c.years === 1 ? '' : 's') + ' with the company';
+        return row(c.when + ' · ' + (c.store ? (d.stores[c.store] || c.store) : 'no store'),
+                   DKGREEN, c.name, what, i === 0);
+      })));
   }
 
-  h += '<div style="padding:28px 0 0">' +
-    '<a href="' + CREW_URL + '" style="display:inline-block;background:' + GREEN + ';color:#06210f;' +
-    'font:700 13px Helvetica,Arial,sans-serif;text-decoration:none;padding:10px 18px;border-radius:6px">' +
-    'Open GX Crew</a></div>' +
-    '<div style="font:400 11px/1.6 Helvetica,Arial,sans-serif;color:' + MUTE + ';padding:20px 0 0">' +
-    'Sent Monday mornings from GX Crew. Nothing in this email has been applied &mdash; every ' +
-    'decision is recorded in the app.</div>' +
-    '</div></div>';
+  /* ── button + footer ── */
+  h += panel(WHITE, '8px 24px 36px',
+    '<table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td bgcolor="' + INK +
+    '" style="background:' + INK + ';"><a href="' + CREW_URL + '" style="display:inline-block; padding:14px 22px; ' +
+    HEAD + ' font-size:12px; letter-spacing:1.6px; color:' + WHITE + '; text-decoration:none;">OPEN GX CREW</a>' +
+    '</td></tr></table>');
+  h += panel(INK, '28px 24px 32px', logo(131, 16) +
+    '<div style="font-size:11px; line-height:1.7; letter-spacing:0.6px; text-transform:uppercase; color:' + WHITE +
+    '; padding-top:14px;">GX Crew &middot; Sent Monday mornings<br>' +
+    'Nothing in this email has been applied &mdash; every decision is recorded in the app<br>' +
+    'Confidential: Green Cross admin team only</div>');
+  h += '</table></td></tr></table>';
   return h;
 }
 
