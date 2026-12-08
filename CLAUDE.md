@@ -57,9 +57,12 @@ one person's record, or the **overview** (stat tiles, open-questions queue, Empl
 - **No "All" store pill** — click the lit pill again. `tests/roster_filter_test.js` pins the set,
   order, counts-before-the-store-filter, dim-don't-disappear, and the three stacked filters
   (`scopedRows` → `searchRows` → `filterByStore`); every failure there hides people, not errors.
-- **The OLCC permit card is read-only** (METRC owns it; an import overwrites it). **One exception:**
-  with no permit number on file it shows two inputs and an Add button, because `missing_permit` is
-  HIGH severity and "Mark handled" only acknowledges. `saveRosterAttrs_` allows exactly this write.
+- **The OLCC permit card is read-only, always — no hand entry** (Sky, 2026-12-07). With no permit
+  number on file it shows **Pull from METRC**, which runs `metrc_permit_sync` with `confirm=yes` (the
+  5am read, on demand) and reloads; a match then appears as the `metrc_permit` question, which a
+  human accepts. Do not bring back the inputs. `saveRosterAttrs_` still accepts `permit_number` /
+  `permit_expires` from any edit-grade request, but no screen sends them. Pinned by
+  `tests/permit_pull_test.js`.
 - **Retiring records the last day worked** (`retired_on`, Crew's attribute, not Core's). `roster_retire`
   refuses without it, refuses a future day or one before `hire_date`, and un-retiring clears it.
   **METRC has no leaving date** — its `EndDate` is the permit's expiry, and retired staff are not in

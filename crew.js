@@ -2456,15 +2456,15 @@
   }
 
   /* ── OLCC permit ──────────────────────────────────────────────────────────────
-   * READ-ONLY, because METRC owns every value in it and an import overwrites whatever is here
-   * the next time one runs. Typing over it would be a change with a shelf life.
+   * READ-ONLY, always. METRC owns every value in it, and nothing on this card is typed by hand.
    *
-   * With ONE exception, and it is the reason the exception exists at all: when there is no
-   * permit number on file the queue raises a `missing_permit` item at HIGH severity whose only
-   * offered answer is "Mark handled" — an acknowledgement, not a fix. Seven active staff are in
-   * that state. Leaving the card read-only there would make the highest-severity item on the
-   * board unresolvable except by lying about it, so an empty permit becomes two inputs and
-   * nothing else does. saveRosterAttrs_ has allowed exactly this since it was written.
+   * With no permit number on file, the card offers "Pull from METRC" instead of inputs (Sky,
+   * 2026-12-07, after Mike's bug asked where the effective date goes). It runs the same read the
+   * 5am job runs (metrc_permit_sync, confirm=yes — refreshes Crew's METRC copy, writes expiry
+   * dates only) and reloads. If METRC lists exactly one match, the existing "Permit number found
+   * in METRC" question appears below with "Record this permit" — a human still accepts it. The
+   * issue date is never stored by hand: the badge reads METRC's StartDate from the copy.
+   * Do not bring back the manual inputs; a typed permit is a value METRC never confirmed.
    */
   function permitCard(row) {
     var pd = row.permit_days_left;
@@ -2503,38 +2503,31 @@
         line = pd + ' days left · expires ' + row.permit_expires;
         lineCls = pd <= 90 ? 'is-warn' : '';
       }
+      if (row.permit_granted) line = 'Issued ' + row.permit_granted + ' · ' + line;
       top.appendChild(el('span', 'crew-permit-line ' + lineCls, esc(line)));
     } else {
-      var noIn = el('input', 'crew-permit-in is-no');
-      noIn.placeholder = 'OLCC-000000';
-      noIn.setAttribute('aria-label', 'OLCC permit number');
-      var exIn = el('input', 'crew-permit-in');
-      exIn.type = 'date';
-      exIn.setAttribute('aria-label', 'Permit expiry');
-      var add = el('button', 'crew-btn', 'Add permit');
-      add.type = 'button';
-      add.addEventListener('click', async function () {
-        var num = noIn.value.trim();
-        if (!num) { toast('Type the permit number first', true); return; }
-        add.disabled = true;
+      top.appendChild(el('span', 'crew-permit-no', 'No permit number on file'));
+      var pull = el('button', 'crew-btn', 'Pull from METRC');
+      pull.type = 'button';
+      var hint = el('span', 'crew-permit-line is-warn',
+        'Checks our METRC licenses now instead of waiting for the 5am check');
+      pull.addEventListener('click', async function () {
+        var id = row.employee_id;
+        pull.disabled = true; pull.textContent = 'Checking METRC…';
         try {
-          await postField(row, 'attr', 'permit_number', num);
-          if (exIn.value) {
-            var r2 = await postField(row, 'attr', 'permit_expires', exIn.value);
-            applySaved(row, 'attr', 'permit_expires', exIn.value, r2);
-          } else {
-            row.permit_number = num;
-          }
-          retagFlag(row, 'permit', false);
-          toast('Saved · OLCC permit');
-          paintRail(); paintPane();
+          var r = await Engine.jsonp('metrc_permit_sync',
+            { token: token(), confirm: 'yes' }, { timeoutMs: 120000, retries: 1 });
+          if (!r || r.ok === false) throw new Error((r && r.error) || 'METRC could not be read');
+          await boot(true);
+          var found = itemsFor(id).some(function (it) { return it.kind === 'metrc_permit'; });
+          toast(found ? 'METRC found a permit — review it below and press Record this permit'
+                      : 'METRC lists nobody matching this person on our licenses', !found);
         } catch (e) {
-          add.disabled = false;
-          toast((e && e.message) || 'Save failed', true);
+          pull.disabled = false; pull.textContent = 'Pull from METRC';
+          toast((e && e.message) || 'METRC could not be read', true);
         }
       });
-      top.appendChild(noIn); top.appendChild(exIn); top.appendChild(add);
-      var hint = el('span', 'crew-permit-line is-warn', 'METRC has no record — type it in if you have it');
+      top.appendChild(pull);
       top.appendChild(hint);
     }
     box.appendChild(top);
