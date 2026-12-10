@@ -290,7 +290,11 @@ const WRITE_FNS = ['incentiveApprove_', 'incentiveSend_', 'incentiveReturn_', 'i
                    'perfForWrite_', 'withPayLock_', 'filePayoutPdf_', 'backupCrewSheet_', 'notifyApproved_', 'pdfFile_',
                    'saveIncentiveInput_', 'saveAttendanceBatch_', 'freezeScheme_', 'freezeGoals_', 'wfSet_', 'wfGet_', 'historySheet_',
                    'applySpiffEarnings_', 'spiffProgressFor_', 'fetchLivePerfFromCore_', 'stampEmployeeIds_', 'approvalThresholds_',
-                   'incentiveBlockers_', 'storeTotals_', 'historyBand_', 'historyPeriods_', 'inputsFor_', 'readTab_', 'sheetOf_',
+                   /* storeTotals_ came off on 2026-12-09: its one GXCore.getSalesDaily call now goes through
+                      settledSalesRows_ (the gx-api switch). With the switch off it makes the same call
+                      and the whole-close checks above stay byte-identical; tests/gx_api_settled_test.js
+                      holds what it must do with the switch on. */
+                   'incentiveBlockers_', 'historyBand_', 'historyPeriods_', 'inputsFor_', 'readTab_', 'sheetOf_',
                    'canDecide_', 'canApprove_', 'approverIds_', 'backupApproverIds_', 'backupWindow_', 'approverAway_', 'computedPeriods_',
                    /* crewSheetPrepare_ was on this list and came off on 2026-10-13, when the plain-text
                       pin moved from every request to the writer: it legitimately changed, and

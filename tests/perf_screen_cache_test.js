@@ -435,7 +435,11 @@ const WRITE_FNS = ['incentiveApprove_', 'incentiveSend_', 'incentiveReturn_', 'i
                    'perfForWrite_', 'fetchLivePerf_', 'fetchLivePerfFromCore_', 'withPayLock_', 'filePayoutPdf_', 'backupCrewSheet_', 'notifyApproved_', 'pdfFile_',
                    'saveIncentiveInput_', 'saveAttendanceBatch_', 'freezeScheme_', 'freezeGoals_', 'wfSet_', 'wfGet_', 'historySheet_',
                    'applySpiffEarnings_', 'spiffProgressFor_', 'stampEmployeeIds_', 'foldFloaters_', 'approvalThresholds_',
-                   'incentiveBlockers_', 'storeTotals_', 'historyBand_', 'historyPeriods_', 'inputsFor_', 'readTab_', 'sheetOf_',
+                   /* storeTotals_ came off on 2026-12-09: its one GXCore.getSalesDaily call now goes through
+                      settledSalesRows_ (the gx-api switch). With the switch off it makes the same call
+                      and the whole-close checks above stay byte-identical; tests/gx_api_settled_test.js
+                      holds what it must do with the switch on. */
+                   'incentiveBlockers_', 'historyBand_', 'historyPeriods_', 'inputsFor_', 'readTab_', 'sheetOf_',
                    'canDecide_', 'canApprove_', 'approverIds_', 'backupApproverIds_', 'backupWindow_', 'approverAway_', 'computedPeriods_',
                    'escalateApprovals_', 'wfApproverEmails_', 'wfBackupEmails_', 'incentiveHistory_', 'crewSheet_', 'incCalcBud_', 'incCalcMgr_', 'incCalcAdmin_', 'incPayroll_'];
 function fnText(src, name) {
