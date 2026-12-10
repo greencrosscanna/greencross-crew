@@ -920,6 +920,20 @@ Pinned by `tests/floater_fold_test.js`.
 
 Pinned by `tests/independent_checks_test.js`.
 
+### Settled daily sales: GX Core's Sheets cache or gx-api, behind a switch (2026-12-09)
+`storeTotals_` reads Dutchie's closing report through `settledSalesRows_`, the same switch Sales,
+Leaderboard and Inventory carry. Script Property `SALES_DATA_SOURCE`: unset/`sheets` =
+`GXCore.getSalesDaily`; `api` = gx-api (`/v1/sales/daily`, secret in the `x-gx-secret` header).
+
+- **`coreSalesDaily_` holds the ONLY `GXCore.getSalesDaily` call.** `tests/gx_api_settled_test.js`
+  fails on a second one.
+- **Any doubt sends the WHOLE call to GX Core** — a non-200, `ok` not true, a missing, duplicated or
+  out-of-range day, a row for another store, no local `GX_DEPLOY_SECRET`, a registry that did not
+  answer. One store short is never five of one source and one of the other.
+- `bash scripts/datasource.sh` reads it (`last` = which source answered the latest pay read, and
+  why); `api` / `sheets` flips it with no deploy; `check [from to]` compares both sources store by
+  store, read-only. `set=api` is refused while the script has no local `GX_DEPLOY_SECRET`.
+
 ### A missing store looks exactly like a store that sold nothing
 GX Core catches a per-store failure into `slice.errors` and answers `ok:true` with that store's
 sellers simply absent (`fetchLivePerfFromCore_`

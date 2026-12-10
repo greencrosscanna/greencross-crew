@@ -69,15 +69,26 @@ function tol(name) {
   return m[1];
 }
 let DAILY = [], DAILY_THROWS = '';
-const M = new Function('GXCore', 'Utilities',
+/* storeTotals_ reads through settledSalesRows_ (the gx-api switch, 2026-12-09), lifted whole from
+   between its markers. The switch is UNSET here, so every read is the GX Core path this file has
+   always stubbed; tests/gx_api_settled_test.js covers the switch itself. */
+const SETTLED = SRC.slice(SRC.indexOf('gx-settled:begin'), SRC.indexOf('/* gx-settled:end */'));
+if (SETTLED.length < 500) { console.log('  ✗ the gx-settled block is gone from Code.gs'); process.exit(1); }
+const NO_PROPS = { getScriptProperties: () => ({ getProperty: () => null }) };
+const NO_CACHE = { getScriptCache: () => ({ get: () => null, put: () => {} }) };
+const NO_FETCH = { fetch: () => { throw new Error('no fetch with the switch off'); },
+                   fetchAll: () => { throw new Error('no fetch with the switch off'); } };
+const M = new Function('GXCore', 'Utilities', 'PropertiesService', 'CacheService', 'UrlFetchApp', 'Logger',
   /* The SHIPPED tolerances, read out of the source — \s+ because they are column-aligned there, and
      a regex that misses silently yields `undefined`, which compares false against everything and
      turns this file into a test that cannot fail. It did exactly that on the first run. */
+  'function scrubSecrets_(s) { return s; }\n/*' + SETTLED + '\n' +
   'var TOTALS_SALES_TOL_PCT = ' + tol('TOTALS_SALES_TOL_PCT') + ';\n' +
   'var TOTALS_TXN_TOL_PCT = ' + tol('TOTALS_TXN_TOL_PCT') + ';\n' +
   fnSrc(SRC, 'ppWindow_') + '\n' + fnSrc(SRC, 'ppDaysBetween_') + '\n' + fnSrc(SRC, 'storeTotals_') +
   '\n; return { totals: storeTotals_, window: ppWindow_, days: ppDaysBetween_ };'
-)({ getSalesDaily: function () { if (DAILY_THROWS) throw new Error(DAILY_THROWS); return DAILY; } }, {});
+)({ getSalesDaily: function () { if (DAILY_THROWS) throw new Error(DAILY_THROWS); return DAILY; } }, {},
+  NO_PROPS, NO_CACHE, NO_FETCH, { log: () => {} });
 
 /* 14 days of closing-report rows for one store. */
 function report(store, netPerDay, ordersPerDay, days) {
