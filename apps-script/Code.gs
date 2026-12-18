@@ -206,7 +206,7 @@ function wageExempt_(payType, legacyNotOnPayroll) {
  */
 
 /** Allowed shirt sizes. Kept server-side so the UI can't write junk into payroll-adjacent data. */
-var SHIRT_SIZES = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL'];
+var SHIRT_SIZES = ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL'];
 
 /*
  * THE ROLE VOCABULARY. Four titles, and role_title is a closed set — the roster offers these

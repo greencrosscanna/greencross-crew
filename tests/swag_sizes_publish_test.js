@@ -72,14 +72,24 @@ console.log('\n1. the counts');
 {
   fixtures(); const S = build();
   const p = S.swagSizesPayload_(EMPLOYEES, ATTRS, '2026-11-05');
-  ok(p.as_of === '2026-11-05' && same(p.sizes, ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL']), 'as_of and sizes');
+  ok(p.as_of === '2026-11-05' && same(p.sizes, ['XS', 'S', 'M', 'L', 'XL', '2XL', '3XL', '4XL']), 'as_of and sizes');
   ok(p.by_store['river-rd'].shirt.M === 2 && p.by_store['river-rd'].not_set === 1 && p.by_store['river-rd'].active === 3, 'river-rd: 2 M (case folded), 1 not set, 3 active');
   ok(p.by_store.bend.shirt.L === 1 && p.by_store.bend.not_set === 1 && p.by_store.bend.active === 2, 'bend: retired/merged not counted; an invalid size is not set');
   ok(p.total.active === 6 && p.total.shirt.M === 2 && p.total.shirt.L === 1 && p.total['shirt']['2XL'] === 1 && p.total.not_set === 2, 'total includes the store-less person');
   ok(!('' in p.by_store), 'no blank store key');
-  ok(Object.keys(p.by_store.bend.shirt).length === 7 && !('hat' in p.total), 'every size present, no hat field');
+  ok(Object.keys(p.by_store.bend.shirt).length === 8 && !('hat' in p.total), 'every size present, no hat field');
   const s = JSON.stringify(p);
   ok(!/a1|n1|employee|name/.test(s.replace(/as_of/g, '')), 'no ids or names anywhere');
+}
+
+console.log('\n1b. 4XL (Tawny, 2026-12-17: Bennet, TJ and Jon), right after 3XL');
+{
+  fixtures(); const S = build();
+  const q = S.swagSizesPayload_([{ employee_id: 'x1', status: 'active', home_store: 'bend' },
+                                 { employee_id: 'x2', status: 'active', home_store: 'bend' }],
+                                { x1: { shirt_size: '4XL' }, x2: { shirt_size: '4xl' } }, '2026-12-18');
+  ok(q.sizes.indexOf('4XL') === q.sizes.indexOf('3XL') + 1 && q.sizes[q.sizes.length - 1] === '4XL', '4XL sits right after 3XL, last');
+  ok(q.by_store.bend.shirt['4XL'] === 2 && q.total.shirt['4XL'] === 2 && q.total.not_set === 0, '4XL is counted (case folded), not "not set"');
 }
 
 console.log('\n2. the call and the record');
