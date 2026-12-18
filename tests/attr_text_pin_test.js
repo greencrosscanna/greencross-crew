@@ -366,6 +366,9 @@ else {
       /* 2026-11-02: every roster row gained `retired_on` — '' unless the person is retired with a
          date, which no fixture row is. Removed only when blank. */
       const added = (r) => { if (!r) return; if (r.metrc_listed === null) delete r.metrc_listed; if (r.retired_on === '') delete r.retired_on; if (r.badge_issued === false) delete r.badge_issued; };
+      /* 2026-12-17: 4XL was added to the end of the shirt-size list (v1.442). Removed only as the
+         last entry, so any other change to the list still fails. */
+      [d, d.roster].forEach((o) => { if (o && Array.isArray(o.shirt_sizes) && o.shirt_sizes[o.shirt_sizes.length - 1] === '4XL') o.shirt_sizes = o.shirt_sizes.slice(0, -1); });
       if (Array.isArray(d.rows)) d.rows.forEach(added);
       if (d.roster && Array.isArray(d.roster.rows)) d.roster.rows.forEach(added);
       if (d.saved && d.saved.retired_on === '') delete d.saved.retired_on;
